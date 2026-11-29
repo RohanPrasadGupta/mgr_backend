@@ -169,6 +169,8 @@ export const Report = named("Report", obj({
 
 /** `{ data: T }` envelope used by every success response. */
 export const envelope = <T extends z.ZodType>(data: T) => obj({ data });
+/** Totals of the transactions a filter matches (base currency; transfers are neither income nor expense). */
+export const TransactionSummary = named("TransactionSummary", obj({ baseCurrency: z.string(), incomeMinor: money, expenseMinor: money, netMinor: money, count: z.number().int() }));
 export const TransactionPage = named("TransactionPage", obj({ data: z.array(Transaction), meta: obj({ nextCursor: z.string().nullable() }) }));
 
 // ── admin ──

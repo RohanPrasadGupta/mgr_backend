@@ -53,7 +53,8 @@ export const updateTransactionSchema = z
   })
   .partial();
 
-export const listTransactionsSchema = z.object({
+/** Which transactions a list or its totals cover. */
+export const transactionFilterSchema = z.object({
   from: isoDate.optional(),
   to: isoDate.optional(),
   accountId: uuid.optional(),
@@ -63,6 +64,11 @@ export const listTransactionsSchema = z.object({
   q: z.string().trim().min(1).max(100).optional(),
   minMinor: z.coerce.number().int().optional(),
   maxMinor: z.coerce.number().int().optional(),
+});
+/** List order: newest/oldest first, or by amount (in the base currency, so currencies compare fairly). */
+export const transactionSorts = ["date_desc", "date_asc", "amount_desc", "amount_asc"] as const;
+export const listTransactionsSchema = transactionFilterSchema.extend({
+  sort: z.enum(transactionSorts).default("date_desc"),
   cursor: z.string().max(200).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
 });
@@ -90,6 +96,7 @@ export type UpdateCategoryInput = z.infer<typeof updateCategorySchema>;
 export type CreateTransactionInput = z.infer<typeof createTransactionSchema>;
 export type UpdateTransactionInput = z.infer<typeof updateTransactionSchema>;
 export type ListTransactionsInput = z.infer<typeof listTransactionsSchema>;
+export type TransactionFilterInput = z.infer<typeof transactionFilterSchema>;
 export type CreateTransferInput = z.infer<typeof createTransferSchema>;
 
 export const importRowSchema = z.object({

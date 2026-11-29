@@ -133,6 +133,33 @@ describe("ledger", () => {
     expect((await c.get("/v1/transactions?q=COFFEE", token)).body.data).toHaveLength(1);
     expect((await c.get("/v1/transactions?from=2025-08-02&to=2025-08-03", token)).body.data).toHaveLength(2);
   });
+  it("sorts by date or amount (paging through in that order) and totals what a filter matches", async () => {
+    const { token } = await registerUser(c);
+    const [acct] = (await c.get("/v1/accounts", token)).body.data;
+    const amounts = [300, 100, 500, 200, 400];
+    for (let i = 0; i < 5; i++) await c.post("/v1/transactions", { accountId: acct.id, kind: "expense", amountMinor: amounts[i], occurredAt: `2025-08-0${i + 1}T05:00:00Z` }, token);
+    await c.post("/v1/transactions", { accountId: acct.id, kind: "income", amountMinor: 1_000, note: "pay", occurredAt: "2025-08-06T05:00:00Z" }, token);
+    const all = async (sort: string) => {
+      const out: number[] = [];
+      let cursor: string | null = null;
+      do {
+        const page: any = (await c.get(`/v1/transactions?sort=${sort}&limit=2&to=2025-08-05${cursor ? `&cursor=${cursor}` : ""}`, token)).body;
+        out.push(...page.data.map((t: any) => t.amountMinor));
+        cursor = page.meta.nextCursor;
+      } while (cursor);
+      return out;
+    };
+    expect(await all("date_desc")).toEqual([400, 200, 500, 100, 300]);
+    expect(await all("date_asc")).toEqual([300, 100, 500, 200, 400]);
+    expect(await all("amount_desc")).toEqual([500, 400, 300, 200, 100]);
+    expect(await all("amount_asc")).toEqual([100, 200, 300, 400, 500]);
+    expect((await c.get("/v1/transactions?sort=size", token)).status).toBe(400);
+
+    const sum = (qs = "") => c.get(`/v1/transactions/summary${qs}`, token).then((r) => r.body.data);
+    expect(await sum("?from=2025-08-01&to=2025-08-31")).toEqual({ baseCurrency: "THB", incomeMinor: 1_000, expenseMinor: 1_500, netMinor: -500, count: 6 });
+    expect(await sum("?kind=expense&to=2025-08-02")).toMatchObject({ incomeMinor: 0, expenseMinor: 400, netMinor: -400, count: 2 });
+    expect(await sum("?q=pay")).toMatchObject({ incomeMinor: 1_000, expenseMinor: 0, count: 1 });
+  });
   it("updates and soft-deletes transactions, and refuses to delete used accounts", async () => {
     const { token } = await registerUser(c);
     const [acct] = (await c.get("/v1/accounts", token)).body.data;

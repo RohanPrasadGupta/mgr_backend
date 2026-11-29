@@ -1,9 +1,9 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { and, desc, eq, gte, ilike, inArray, isNull, lte, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gte, ilike, inArray, isNull, lte, or, sql, type SQL } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import {
   convertMinor, toLocalDate,
-  type CreateTransactionInput, type CreateTransferInput, type ListTransactionsInput, type UpdateTransactionInput,
+  type CreateTransactionInput, type CreateTransferInput, type ListTransactionsInput, type TransactionFilterInput, type UpdateTransactionInput,
 } from "@moneymgr/shared";
 import { DB, type Db } from "../../db/db";
 import { accounts, attachments, categories, tags, transactionTags, transactions, users, type Account } from "../../db/schema";
@@ -119,7 +119,8 @@ export class TransactionsService {
     return { transferGroupId: groupId, legs: await this.decorate(rows) };
   }
 
-  async list(userId: string, q: ListTransactionsInput) {
+  /** The WHERE clauses a list filter stands for (shared by the list and its totals). */
+  private filterConds(userId: string, q: TransactionFilterInput): (SQL | undefined)[] {
     const conds: (SQL | undefined)[] = [eq(transactions.userId, userId), isNull(transactions.deletedAt)];
     if (q.from) conds.push(gte(transactions.occurredOn, q.from));
     if (q.to) conds.push(lte(transactions.occurredOn, q.to));
@@ -133,17 +134,50 @@ export class TransactionsService {
       const like = `%${q.q.replace(/[%_\\]/g, "\\$&")}%`;
       conds.push(or(ilike(transactions.note, like), sql`${transactions.categoryId} in (select id from categories where user_id = ${userId} and name ilike ${like})`));
     }
+    return conds;
+  }
+
+  async list(userId: string, q: ListTransactionsInput) {
+    const conds = this.filterConds(userId, q);
+    // keyset pagination on (sort key, id); the cursor carries the last row's key and id
+    const byAmount = q.sort === "amount_desc" || q.sort === "amount_asc";
+    const down = q.sort === "date_desc" || q.sort === "amount_desc";
+    const keyCol = byAmount ? transactions.baseAmountMinor : transactions.occurredAt;
     if (q.cursor) {
-      const [at, id] = Buffer.from(q.cursor, "base64url").toString().split("|");
-      const date = new Date(at ?? "");
-      if (!id || Number.isNaN(date.getTime())) throw new AppError(400, "invalid_cursor", "Invalid cursor");
-      conds.push(sql`(${transactions.occurredAt}, ${transactions.id}) < (${date.toISOString()}::timestamptz, ${id}::uuid)`);
+      const [key, id] = Buffer.from(q.cursor, "base64url").toString().split("|");
+      if (!id || !key) throw new AppError(400, "invalid_cursor", "Invalid cursor");
+      let at: SQL;
+      if (byAmount) {
+        if (!/^-?\d+$/.test(key)) throw new AppError(400, "invalid_cursor", "Invalid cursor");
+        at = sql`${key}::bigint`;
+      } else {
+        const date = new Date(key);
+        if (Number.isNaN(date.getTime())) throw new AppError(400, "invalid_cursor", "Invalid cursor");
+        at = sql`${date.toISOString()}::timestamptz`;
+      }
+      conds.push(down ? sql`(${keyCol}, ${transactions.id}) < (${at}, ${id}::uuid)` : sql`(${keyCol}, ${transactions.id}) > (${at}, ${id}::uuid)`);
     }
-    const rows = await this.db.select().from(transactions).where(and(...conds)).orderBy(desc(transactions.occurredAt), desc(transactions.id)).limit(q.limit + 1);
+    const order = down ? [desc(keyCol), desc(transactions.id)] : [asc(keyCol), asc(transactions.id)];
+    const rows = await this.db.select().from(transactions).where(and(...conds)).orderBy(...order).limit(q.limit + 1);
     const page = rows.slice(0, q.limit);
     const last = page[page.length - 1];
-    const nextCursor = rows.length > q.limit && last ? Buffer.from(`${last.occurredAt.toISOString()}|${last.id}`).toString("base64url") : null;
+    const lastKey = last ? (byAmount ? String(last.baseAmountMinor) : last.occurredAt.toISOString()) : "";
+    const nextCursor = rows.length > q.limit && last ? Buffer.from(`${lastKey}|${last.id}`).toString("base64url") : null;
     return { data: await this.decorate(page), meta: { nextCursor } };
+  }
+
+  /** Income, expense and net (base currency) of everything the filter matches; transfers count as neither. */
+  async summary(userId: string, q: TransactionFilterInput) {
+    const user = await this.getUser(userId);
+    const [r] = await this.db
+      .select({
+        income: sql<number>`coalesce(sum(case when ${transactions.kind} = 'income' then ${transactions.baseAmountMinor} end), 0)::double precision`,
+        expense: sql<number>`coalesce(sum(case when ${transactions.kind} = 'expense' then ${transactions.baseAmountMinor} end), 0)::double precision`,
+        count: sql<number>`count(*)::int`,
+      })
+      .from(transactions).where(and(...this.filterConds(userId, q)));
+    const incomeMinor = r?.income ?? 0, expenseMinor = r?.expense ?? 0;
+    return { baseCurrency: user.baseCurrency, incomeMinor, expenseMinor, netMinor: incomeMinor - expenseMinor, count: r?.count ?? 0 };
   }
 
   async get(userId: string, id: string) {

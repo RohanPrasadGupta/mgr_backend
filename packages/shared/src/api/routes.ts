@@ -2,7 +2,7 @@ import { z } from "zod";
 import * as R from "./responses";
 import {
   byCategoryQuerySchema, dailyQuerySchema, createAccountSchema, createBudgetSchema, createCategorySchema, createRecurringSchema, createTransactionSchema, createTransferSchema, budgetStatusQuerySchema,
-  listTransactionsSchema, loginSchema, rangeQuerySchema, refreshSchema, registerSchema, trendQuerySchema, updateAccountSchema, updateBudgetSchema, updateCategorySchema, updateMeSchema,
+  listTransactionsSchema, transactionFilterSchema, loginSchema, rangeQuerySchema, refreshSchema, registerSchema, trendQuerySchema, updateAccountSchema, updateBudgetSchema, updateCategorySchema, updateMeSchema,
   updateRecurringSchema, updateTransactionSchema, deleteAccountSchema,
 } from "../schemas";
 import {
@@ -75,6 +75,7 @@ export const routes: RouteDef[] = [
   r("delete", "/categories/{id}", "deleteCategory", "Categories", "Delete a category", 204, null),
 
   r("get", "/transactions", "listTransactions", "Transactions", "List transactions (cursor pagination)", 200, R.TransactionPage, { query: listTransactionsSchema }),
+  r("get", "/transactions/summary", "getTransactionSummary", "Transactions", "Income, expense and net of the transactions a filter matches", 200, data(R.TransactionSummary), { query: transactionFilterSchema }),
   r("post", "/transactions", "createTransaction", "Transactions", "Create an income or expense", 201, data(R.Transaction), { body: createTransactionSchema }),
   r("get", "/transactions/{id}", "getTransaction", "Transactions", "Get a transaction", 200, data(R.Transaction)),
   r("patch", "/transactions/{id}", "updateTransaction", "Transactions", "Update a transaction", 200, data(R.Transaction), { body: updateTransactionSchema }),
