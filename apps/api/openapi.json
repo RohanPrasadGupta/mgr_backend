@@ -2013,6 +2013,10 @@
                     "type": "number",
                     "exclusiveMinimum": 0,
                     "maximum": 1000000000
+                  },
+                  "clientId": {
+                    "type": "string",
+                    "format": "uuid"
                   }
                 },
                 "required": [

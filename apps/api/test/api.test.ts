@@ -101,6 +101,19 @@ describe("ledger", () => {
     expect(ok.body.data.baseAmountMinor).toBe(9_750);
     expect(ok.body.data.currency).toBe("NPR");
   });
+  it("records a transfer sent twice with the same clientId only once", async () => {
+    const { token } = await registerUser(c);
+    const cash = (await c.get("/v1/accounts", token)).body.data[0];
+    const bank = (await c.post("/v1/accounts", { name: "Bank", type: "bank", currency: "THB", openingBalanceMinor: 100_000 }, token)).body.data;
+    const body = { fromAccountId: bank.id, toAccountId: cash.id, amountMinor: 40_000, clientId: "7d1f4a52-3c1e-4f0a-9b7e-1a2b3c4d5e6f" };
+    const first = await c.post("/v1/transfers", body, token);
+    const again = await c.post("/v1/transfers", body, token);
+    expect(again.status).toBe(201);
+    expect(again.body.data.transferGroupId).toBe(first.body.data.transferGroupId);
+    expect(again.body.data.legs.map((l: { kind: string }) => l.kind)).toEqual(["transfer_out", "transfer_in"]);
+    expect((await c.get(`/v1/accounts/${bank.id}`, token)).body.data.balanceMinor).toBe(60_000);
+  });
+
   it("handles same- and cross-currency transfers, which never count as income/expense", async () => {
     const { token } = await registerUser(c);
     const cash = (await c.get("/v1/accounts", token)).body.data[0];

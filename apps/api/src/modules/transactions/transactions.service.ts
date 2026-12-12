@@ -96,6 +96,15 @@ export class TransactionsService {
 
   async createTransfer(userId: string, input: CreateTransferInput) {
     if (input.fromAccountId === input.toAccountId) throw unprocessable("same_account", "Cannot transfer to the same account");
+    if (input.clientId) {
+      // the id is stored on the outgoing leg
+      const [dup] = await this.db.select().from(transactions).where(and(eq(transactions.userId, userId), eq(transactions.clientId, input.clientId)));
+      if (dup?.transferGroupId) {
+        const legs = await this.db.select().from(transactions).where(and(eq(transactions.userId, userId), eq(transactions.transferGroupId, dup.transferGroupId)));
+        legs.sort((a) => (a.kind === "transfer_out" ? -1 : 1));
+        return { transferGroupId: dup.transferGroupId, legs: await this.decorate(legs) };
+      }
+    }
     const [user, from, to] = await Promise.all([this.getUser(userId), this.getAccount(userId, input.fromAccountId), this.getAccount(userId, input.toAccountId)]);
     const sameCurrency = from.currency === to.currency;
     if (!sameCurrency && input.toAmountMinor === undefined) throw unprocessable("to_amount_required", "toAmountMinor is required for cross-currency transfers");
@@ -112,7 +121,7 @@ export class TransactionsService {
     const rows = await this.db
       .insert(transactions)
       .values([
-        { userId, accountId: from.id, kind: "transfer_out" as const, amountMinor: input.amountMinor, currency: from.currency, fxRate: String(rateFrom), baseAmountMinor: convertMinor(input.amountMinor, from.currency, user.baseCurrency, rateFrom), occurredAt, occurredOn, note: input.note, transferGroupId: groupId },
+        { userId, accountId: from.id, kind: "transfer_out" as const, amountMinor: input.amountMinor, currency: from.currency, fxRate: String(rateFrom), baseAmountMinor: convertMinor(input.amountMinor, from.currency, user.baseCurrency, rateFrom), occurredAt, occurredOn, note: input.note, transferGroupId: groupId, clientId: input.clientId },
         { userId, accountId: to.id, kind: "transfer_in" as const, amountMinor: toAmount, currency: to.currency, fxRate: String(rateTo), baseAmountMinor: convertMinor(toAmount, to.currency, user.baseCurrency, rateTo), occurredAt, occurredOn, note: input.note, transferGroupId: groupId },
       ])
       .returning();

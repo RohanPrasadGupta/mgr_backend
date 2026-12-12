@@ -81,6 +81,8 @@ export const createTransferSchema = z.object({
   occurredAt: z.coerce.date().optional(),
   note: z.string().max(500).optional(),
   fxRate: fxRate.optional(),
+  /** Makes a retry safe (offline queue): the same id returns the transfer already made. */
+  clientId: uuid.optional(),
 });
 
 export const rangeQuerySchema = z.object({ from: isoDate, to: isoDate });
