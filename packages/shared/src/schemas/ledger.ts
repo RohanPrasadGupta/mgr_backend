@@ -25,6 +25,8 @@ export const createCategorySchema = z.object({
   color: z.string().max(20).optional(),
 });
 export const updateCategorySchema = createCategorySchema.omit({ kind: true }).extend({ archived: z.boolean() }).partial();
+/** Move every transaction of one category to another category of the same kind. */
+export const moveCategorySchema = z.object({ toCategoryId: uuid });
 
 const fxRate = z.number().positive().max(1e9);
 
@@ -95,6 +97,7 @@ export type CreateAccountInput = z.infer<typeof createAccountSchema>;
 export type UpdateAccountInput = z.infer<typeof updateAccountSchema>;
 export type CreateCategoryInput = z.infer<typeof createCategorySchema>;
 export type UpdateCategoryInput = z.infer<typeof updateCategorySchema>;
+export type MoveCategoryInput = z.infer<typeof moveCategorySchema>;
 export type CreateTransactionInput = z.infer<typeof createTransactionSchema>;
 export type UpdateTransactionInput = z.infer<typeof updateTransactionSchema>;
 export type ListTransactionsInput = z.infer<typeof listTransactionsSchema>;

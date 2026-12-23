@@ -27,6 +27,7 @@ export const Account = named("Account", obj({
   id: uuid, userId: uuid, name: z.string(), type: z.enum(accountTypes), currency: z.string(), openingBalanceMinor: money, includeInNetWorth: z.boolean(), archived: z.boolean(),
   icon: nullableString, color: nullableString, sort: z.number().int(), createdAt: dateTime, updatedAt: dateTime, deletedAt: dateTime.nullable(), balanceMinor: money,
 }));
+export const CategoryMoveResult = named("CategoryMoveResult", obj({ fromCategoryId: uuid, toCategoryId: uuid, moved: z.number().int() }));
 export const Category = named("Category", obj({
   id: uuid, userId: uuid, parentId: uuid.nullable(), name: z.string(), kind: z.enum(["income", "expense"]), icon: nullableString, color: nullableString, archived: z.boolean(), createdAt: dateTime, deletedAt: dateTime.nullable(),
 }));

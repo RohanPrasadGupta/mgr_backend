@@ -1,8 +1,8 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { and, asc, eq, isNull } from "drizzle-orm";
-import type { CreateCategoryInput, UpdateCategoryInput } from "@moneymgr/shared";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import type { CreateCategoryInput, MoveCategoryInput, UpdateCategoryInput } from "@moneymgr/shared";
 import { DB, type Db } from "../../db/db";
-import { categories } from "../../db/schema";
+import { categories, transactions } from "../../db/schema";
 import { notFound, unprocessable } from "../../common/errors";
 
 @Injectable()
@@ -34,6 +34,26 @@ export class CategoriesService {
     if (Object.keys(input).length === 0) return cur;
     const [row] = await this.db.update(categories).set(input).where(eq(categories.id, id)).returning();
     return row!;
+  }
+
+  /** Re-files every transaction of `id` under another category of the same kind, all or nothing. Amounts, dates and accounts don't change. */
+  async moveTransactions(userId: string, id: string, input: MoveCategoryInput) {
+    if (input.toCategoryId === id) throw unprocessable("same_category", "Choose a different category to transfer to");
+    return this.db.transaction(async (tx) => {
+      // lock both rows so neither category can be deleted while its records move
+      const found = await tx.select().from(categories)
+        .where(and(inArray(categories.id, [id, input.toCategoryId]), eq(categories.userId, userId), isNull(categories.deletedAt)))
+        .orderBy(asc(categories.id)).for("update");
+      const from = found.find((c) => c.id === id);
+      const to = found.find((c) => c.id === input.toCategoryId);
+      if (!from) throw notFound("Category");
+      if (!to) throw unprocessable("invalid_category", "Category not found");
+      if (from.kind !== to.kind) throw unprocessable("category_kind_mismatch", `Cannot transfer ${from.kind} records to an ${to.kind} category`);
+      const res = await tx.update(transactions)
+        .set({ categoryId: to.id, updatedAt: new Date(), version: sql`${transactions.version} + 1` })
+        .where(and(eq(transactions.userId, userId), eq(transactions.categoryId, from.id), isNull(transactions.deletedAt)));
+      return { fromCategoryId: from.id, toCategoryId: to.id, moved: res.rowCount ?? 0 };
+    });
   }
 
   async remove(userId: string, id: string) {

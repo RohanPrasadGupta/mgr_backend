@@ -8,7 +8,7 @@ import {
 import {
   createAssetSchema, createTradeSchema, importInvestmentsSchema, listTradesSchema, portfolioHistorySchema, setPriceSchema, sipCalcSchema, updateAssetSchema, updateTradeSchema,
 } from "../schemas/investments";
-import { importCategoriesSchema, importTransactionsSchema } from "../schemas/ledger";
+import { importCategoriesSchema, importTransactionsSchema, moveCategorySchema } from "../schemas/ledger";
 import { changePasswordSchema, forgotPasswordSchema, resetPasswordSchema, verifyEmailSchema } from "../schemas/auth";
 import {
   createDebtSchema, createGoalSchema, createNoteSchema, importNotesSchema, createTagSchema, debtPaymentSchema, goalContributionSchema, updateDebtPaymentSchema, updateGoalContributionSchema, listDebtsSchema, listNotesSchema, reportQuerySchema,
@@ -73,6 +73,7 @@ export const routes: RouteDef[] = [
   r("post", "/categories", "createCategory", "Categories", "Create a category", 201, data(R.Category), { body: createCategorySchema }),
   r("patch", "/categories/{id}", "updateCategory", "Categories", "Update a category", 200, data(R.Category), { body: updateCategorySchema }),
   r("delete", "/categories/{id}", "deleteCategory", "Categories", "Delete a category", 204, null),
+  r("post", "/categories/{id}/move-transactions", "moveCategoryTransactions", "Categories", "Move every transaction of a category to another category of the same kind", 200, data(R.CategoryMoveResult), { body: moveCategorySchema }),
 
   r("get", "/transactions", "listTransactions", "Transactions", "List transactions (cursor pagination)", 200, R.TransactionPage, { query: listTransactionsSchema }),
   r("get", "/transactions/summary", "getTransactionSummary", "Transactions", "Income, expense and net of the transactions a filter matches", 200, data(R.TransactionSummary), { query: transactionFilterSchema }),

@@ -1404,6 +1404,75 @@
         }
       }
     },
+    "/categories/{id}/move-transactions": {
+      "post": {
+        "operationId": "moveCategoryTransactions",
+        "tags": [
+          "Categories"
+        ],
+        "summary": "Move every transaction of a category to another category of the same kind",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "toCategoryId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "toCategoryId"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/CategoryMoveResult"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/transactions": {
       "get": {
         "operationId": "listTransactions",
@@ -9160,6 +9229,27 @@
           "duplicates",
           "invalid",
           "created"
+        ]
+      },
+      "CategoryMoveResult": {
+        "type": "object",
+        "properties": {
+          "fromCategoryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "toCategoryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "moved": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "fromCategoryId",
+          "toCategoryId",
+          "moved"
         ]
       },
       "Currency": {

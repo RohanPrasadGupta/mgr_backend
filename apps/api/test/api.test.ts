@@ -83,6 +83,47 @@ describe("ledger", () => {
     expect(foreign.status).toBe(422);
     expect((await c.get(`/v1/accounts/${acctA.id}`, b.token)).status).toBe(404);
   });
+  it("moves every transaction of a category to another one, leaving amounts and balances alone", async () => {
+    const { token } = await registerUser(c);
+    const [acct] = (await c.get("/v1/accounts", token)).body.data;
+    const cats = (await c.get("/v1/categories", token)).body.data;
+    const id = (name: string) => cats.find((x: any) => x.name === name && x.kind === "expense").id;
+    const [food, transport, rent] = [id("Food"), id("Transport"), id("Rent")];
+    const add = async (categoryId: string, amountMinor: number, occurredAt: string) => (await c.post("/v1/transactions", { accountId: acct.id, kind: "expense", amountMinor, categoryId, occurredAt }, token)).body.data;
+    const first = await add(food, 1_000, "2024-01-05T05:00:00Z");
+    await add(food, 2_000, "2025-08-05T05:00:00Z");
+    const deleted = await add(food, 4_000, "2025-08-06T05:00:00Z");
+    await c.del(`/v1/transactions/${deleted.id}`, token);
+    await add(transport, 500, "2025-08-07T05:00:00Z");
+    const other = await add(rent, 900, "2025-08-08T05:00:00Z");
+    const before = (await c.get(`/v1/accounts/${acct.id}`, token)).body.data.balanceMinor;
+
+    const r = await c.post(`/v1/categories/${food}/move-transactions`, { toCategoryId: transport }, token);
+    expect(r.status).toBe(200);
+    expect(r.body.data).toEqual({ fromCategoryId: food, toCategoryId: transport, moved: 2 });
+    expect((await c.get(`/v1/transactions?categoryId=${food}`, token)).body.data).toHaveLength(0);
+    expect((await c.get(`/v1/transactions/summary?categoryId=${transport}`, token)).body.data).toMatchObject({ count: 3, expenseMinor: 3_500 });
+    expect((await c.get(`/v1/transactions/${first.id}`, token)).body.data).toMatchObject({ categoryId: transport, amountMinor: 1_000, occurredOn: "2024-01-05", version: 2 });
+    expect((await c.get(`/v1/transactions/${other.id}`, token)).body.data).toMatchObject({ categoryId: rent, version: 1 });
+    expect((await c.get(`/v1/accounts/${acct.id}`, token)).body.data.balanceMinor).toBe(before);
+    // nothing left to move
+    expect((await c.post(`/v1/categories/${food}/move-transactions`, { toCategoryId: transport }, token)).body.data.moved).toBe(0);
+  });
+  it("refuses to move a category's transactions to itself, another kind, or another user's category", async () => {
+    const a = await registerUser(c, "a@example.com");
+    const b = await registerUser(c, "b@example.com");
+    const catsOf = async (token: string) => (await c.get("/v1/categories", token)).body.data as any[];
+    const [catsA, catsB] = [await catsOf(a.token), await catsOf(b.token)];
+    const pick = (cats: any[], name: string) => cats.find((x) => x.name === name).id;
+    const food = pick(catsA, "Food"), rent = pick(catsA, "Rent");
+    const move = (from: string, toCategoryId: string, token = a.token) => c.post(`/v1/categories/${from}/move-transactions`, { toCategoryId }, token);
+    expect((await move(food, food)).body.error.code).toBe("same_category");
+    expect((await move(food, pick(catsA, "Salary"))).body.error.code).toBe("category_kind_mismatch");
+    expect((await move(food, pick(catsB, "Rent"))).body.error.code).toBe("invalid_category");
+    expect((await move(food, rent, b.token)).status).toBe(404);
+    await c.del(`/v1/categories/${rent}`, a.token);
+    expect((await move(food, rent)).body.error.code).toBe("invalid_category");
+  });
   it("is idempotent on clientId", async () => {
     const { token } = await registerUser(c);
     const [acct] = (await c.get("/v1/accounts", token)).body.data;
